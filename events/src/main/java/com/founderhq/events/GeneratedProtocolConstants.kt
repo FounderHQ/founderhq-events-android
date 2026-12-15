@@ -79,6 +79,9 @@ internal object FounderHQProtocolConstants {
     /** The rage-tap window, and the quiet time before a second one may fire. */
     const val RAGE_WINDOW_MILLIS = 1000L
 
+    /** Marks a fact about a person who did nothing themselves. Only true counts. */
+    const val NON_INTERACTIVE_PROPERTY = "\$non_interactive"
+
     /** Registers a device for push. A control event: never stored as analytics. */
     const val PUSH_DEVICE_REGISTERED_EVENT = "\$push_device_registered"
 

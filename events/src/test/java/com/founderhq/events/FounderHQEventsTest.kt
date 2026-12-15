@@ -234,6 +234,49 @@ class FounderHQEventsTest {
     }
 
     @Test
+    fun nonInteractiveEventsAreMarkedAndLeaveTheSessionAlone() {
+        val clock = TestClock(1_786_694_000_000)
+        val client = bareClient(
+            "non-interactive",
+            TestTransport(),
+            clock = clock,
+            captureSessions = true,
+        )
+        client.readyForCapture()
+        client.capture("report.opened")
+        // Past the idle timeout: an ordinary event here would start a new session.
+        clock.advance(31 * 60 * 1_000L)
+        client.capture("report.refreshed", mapOf("rows" to 3), nonInteractive = true)
+        // The raw property works the same, and false never removes it.
+        client.capture(
+            "digest.shown",
+            mapOf("\$non_interactive" to true),
+            nonInteractive = false,
+        )
+        client.capture("export.tapped")
+
+        val queue = client.persistedState().getJSONArray("queue")
+        val events = (0 until queue.length()).map { queue.getJSONObject(it) }
+        fun event(name: String) = events.first { it.getString("event") == name }
+        fun properties(name: String) = event(name).getJSONObject("properties")
+        fun session(name: String) = event(name).optString("session_id")
+
+        assertTrue(properties("report.refreshed").getBoolean("\$non_interactive"))
+        assertEquals(3, properties("report.refreshed").getInt("rows"))
+        assertTrue(properties("digest.shown").getBoolean("\$non_interactive"))
+        assertFalse(properties("export.tapped").has("\$non_interactive"))
+        assertEquals(session("report.opened"), session("report.refreshed"))
+        assertEquals(session("report.opened"), session("digest.shown"))
+        assertTrue(session("report.opened") != session("export.tapped"))
+        val names = events.map { it.getString("event") }
+        assertEquals(
+            listOf("report.refreshed", "digest.shown", "\$session_start", "export.tapped"),
+            names.drop(names.indexOf("report.refreshed")),
+        )
+        client.close()
+    }
+
+    @Test
     fun pushNotificationOpenedObeysItsFlag() {
         val enabled = bareClient("push-on", TestTransport())
         enabled.readyForCapture()
@@ -1385,6 +1428,7 @@ private fun bareClient(
     captureElementInteractions: Boolean = false,
     clock: FounderHQClock = TestClock(1_786_694_000_000),
     storage: FounderHQStorage = TestStorage(),
+    captureSessions: Boolean = false,
 ) = FounderHQEvents(
     RuntimeEnvironment.getApplication(),
     "fhq_pk_$label",
@@ -1392,7 +1436,7 @@ private fun bareClient(
         flushIntervalSeconds = 0,
         captureLifecycle = false,
         captureScreens = false,
-        captureSessions = false,
+        captureSessions = captureSessions,
         captureInstallUpdates = false,
         remoteConfig = false,
         capturePushNotificationOpened = capturePush,
