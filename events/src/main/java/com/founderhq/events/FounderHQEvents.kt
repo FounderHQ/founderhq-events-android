@@ -405,19 +405,39 @@ class FounderHQEvents(
         }
     }
 
-    fun capture(event: String, properties: Map<String, Any?> = emptyMap()) {
+    /**
+     * Records an event. Pass [nonInteractive] for an event the person did not
+     * cause (a background refresh, a scheduled job): it still counts in charts,
+     * funnels and sequence triggers, but it does not make the person active and
+     * does not start or extend a session. It sends `$non_interactive: true` in
+     * the properties; sending that property yourself works the same.
+     */
+    @JvmOverloads
+    fun capture(
+        event: String,
+        properties: Map<String, Any?> = emptyMap(),
+        nonInteractive: Boolean = false,
+    ) {
         awaitInitialization()
         val name = event.trim()
         if (!isAllowedEvent(name)) return
+        val eventProperties = if (nonInteractive) {
+            properties + (FounderHQProtocolConstants.NON_INTERACTIVE_PROPERTY to true)
+        } else {
+            properties
+        }
+        // A non-interactive event is no activity: it neither starts a session
+        // nor keeps one alive.
+        val activity = eventProperties[FounderHQProtocolConstants.NON_INTERACTIVE_PROPERTY] != true
         synchronized(lock) {
             if (state.optedOut) return
-            val rotated = rotateSession()
+            val rotated = activity && rotateSession()
             if (rotated && captureSessionsEnabled && name != "\$session_start") {
                 capture("\$session_start")
             }
             val merged = automaticProperties().toMutableMap().apply {
                 putAll(state.registered)
-                putAll(properties)
+                putAll(eventProperties)
                 state.account?.let { account ->
                     put("\$groups", mapOf("account" to account.key))
                     put("\$account_span_id", account.spanId)
@@ -429,7 +449,7 @@ class FounderHQEvents(
                 }
             }
             enqueueEventLocked(eventPayload(name, merged))
-            state.lastActivityAt = dependencies.clock.nowMillis()
+            if (activity) state.lastActivityAt = dependencies.clock.nowMillis()
             persist()
             if (state.queue.length() >= config.flushAt) executor.execute { flushOnSchedule() }
         }
@@ -1957,7 +1977,7 @@ class FounderHQEvents(
 
     companion object {
         const val SDK_NAME = "com.founderhq:events"
-        const val SDK_VERSION = "1.3.0"
+        const val SDK_VERSION = "1.4.0"
         private val EVENT_UUID = Regex(
             "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89aAbB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$",
         )

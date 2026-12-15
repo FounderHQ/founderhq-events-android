@@ -5,9 +5,9 @@
 Add `mavenCentral()` to your dependency repositories, then:
 
 ```kotlin
-implementation("com.getfounderhq:events:1.3.0")
+implementation("com.getfounderhq:events:1.4.0")
 // Optional Jetpack Compose integration:
-implementation("com.getfounderhq:events-compose:1.3.0")
+implementation("com.getfounderhq:events-compose:1.4.0")
 ```
 
 Requires Android API 24 or later. Kotlin imports continue to use `com.founderhq`.
@@ -24,6 +24,16 @@ Version 1.2.0 sends protocol v2 requests to `POST /i/v2/e`, emits
 reports screen/viewport dimensions in physical pixels, and never writes a null
 `person_id` or duplicate identity keys. Automatic facts use the canonical `$`
 taxonomy and deep links recognize all 24 campaign keys.
+
+For an event the person did not cause (a background refresh, a scheduled
+job), pass `nonInteractive = true`. The event still counts in charts, funnels
+and sequence triggers, but it does not make the person active, and it does
+not start or extend a session. It sends `$non_interactive: true` in the
+properties; sending that property yourself works the same.
+
+```kotlin
+events.capture("feed.refreshed", mapOf("items" to 12), nonInteractive = true)
+```
 
 Pass `account` in `FounderHQEventsConfig` to install context before the first
 automatic event. `setAccount`, `setAccountProperties`, `clearAccount` (or
@@ -434,6 +444,19 @@ a data message that shows nothing. Call `handlePushMessage` first in
 notification it names, and `false` for every other message.
 
 ## Release notes
+
+### 1.4.0
+
+- New: `nonInteractive: Boolean = false` on `capture`, for an event the
+  person did not cause. It sends `$non_interactive: true` in the properties.
+  Such an event does not rotate or extend the session and never sends
+  `$session_start`.
+- `capture` is now `@JvmOverloads`: Java can call `capture(event)`,
+  `capture(event, properties)` and `capture(event, properties, nonInteractive)`.
+  A Kotlin library compiled against 1.3.0 that calls `capture` with default
+  arguments must be compiled again; apps that build from source are not
+  affected.
+- Both artifacts and the SDK version sent with requests are now `1.4.0`.
 
 ### 1.3.0
 
